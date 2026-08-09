@@ -27,13 +27,19 @@ func (p *Provider) ApplyManagedResourceChange(ctx context.Context, req *provider
 		return nil, fmt.Errorf("invalid Config value: %w", err)
 	}
 
+	plannedIdentity, err := makeResourceIdentityData(req.PlannedNewIdentity)
+	if err != nil {
+		return nil, fmt.Errorf("invalid PlannedNewIdentity value: %w", err)
+	}
+
 	protoReq := &tfplugin6.ApplyResourceChange_Request{
-		TypeName:       req.ResourceType,
-		PriorState:     priorState,
-		PlannedState:   plannedNewState,
-		Config:         config,
-		PlannedPrivate: req.PlannedProviderInternal,
-		ProviderMeta:   providerMetaStubValue,
+		TypeName:        req.ResourceType,
+		PriorState:      priorState,
+		PlannedState:    plannedNewState,
+		Config:          config,
+		PlannedPrivate:  req.PlannedProviderInternal,
+		ProviderMeta:    providerMetaStubValue,
+		PlannedIdentity: plannedIdentity,
 	}
 
 	protoResp, err := p.client.ApplyResourceChange(ctx, protoReq)
@@ -45,10 +51,16 @@ func (p *Provider) ApplyManagedResourceChange(ctx context.Context, req *provider
 
 // ImportManagedResourceState implements tofuprovider.GRPCPluginProvider.
 func (p *Provider) ImportManagedResourceState(ctx context.Context, req *providerops.ImportManagedResourceStateRequest) (providerops.ImportManagedResourceStateResponse, error) {
+	identity, err := makeResourceIdentityData(req.Identity)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Identity value: %w", err)
+	}
+
 	protoReq := &tfplugin6.ImportResourceState_Request{
 		TypeName:           req.ResourceType,
 		Id:                 req.ID,
 		ClientCapabilities: prepareClientCapabilities(req.ClientCapabilities),
+		Identity:           identity,
 	}
 
 	protoResp, err := p.client.ImportResourceState(ctx, protoReq)
@@ -78,6 +90,11 @@ func (p *Provider) PlanManagedResourceChange(ctx context.Context, req *providero
 		return nil, fmt.Errorf("invalid Config value: %w", err)
 	}
 
+	priorIdentity, err := makeResourceIdentityData(req.PriorIdentity)
+	if err != nil {
+		return nil, fmt.Errorf("invalid PriorIdentity value: %w", err)
+	}
+
 	protoReq := &tfplugin6.PlanResourceChange_Request{
 		TypeName:           req.ResourceType,
 		PriorState:         priorState,
@@ -86,6 +103,7 @@ func (p *Provider) PlanManagedResourceChange(ctx context.Context, req *providero
 		PriorPrivate:       req.PriorProviderInternal,
 		ProviderMeta:       providerMetaStubValue,
 		ClientCapabilities: prepareClientCapabilities(req.ClientCapabilities),
+		PriorIdentity:      priorIdentity,
 	}
 
 	protoResp, err := p.client.PlanResourceChange(ctx, protoReq)
@@ -102,12 +120,18 @@ func (p *Provider) ReadManagedResource(ctx context.Context, req *providerops.Rea
 		return nil, fmt.Errorf("invalid CurrentState value: %w", err)
 	}
 
+	currentIdentity, err := makeResourceIdentityData(req.CurrentIdentity)
+	if err != nil {
+		return nil, fmt.Errorf("invalid CurrentIdentity value: %w", err)
+	}
+
 	protoReq := &tfplugin6.ReadResource_Request{
 		TypeName:           req.ResourceType,
 		CurrentState:       currentState,
 		Private:            req.ProviderInternal,
 		ProviderMeta:       providerMetaStubValue,
 		ClientCapabilities: prepareClientCapabilities(req.ClientCapabilities),
+		CurrentIdentity:    currentIdentity,
 	}
 
 	protoResp, err := p.client.ReadResource(ctx, protoReq)
@@ -190,6 +214,11 @@ func (p planManagedResourceChangeResponse) RequiresReplace() iter.Seq[providerop
 	})
 }
 
+// PlannedNewIdentity implements providerops.PlanManagedResourceChangeResponse.
+func (p planManagedResourceChangeResponse) PlannedNewIdentity() providerschema.DynamicValueOut {
+	return resourceIdentityOut(p.proto.PlannedIdentity)
+}
+
 type attributePath struct {
 	proto *tfplugin6.AttributePath
 	common.SealedImpl
@@ -259,6 +288,11 @@ func (a applyManagedResourceChangeResponse) LegacyTypeSystem() bool {
 	return a.proto.LegacyTypeSystem
 }
 
+// NewIdentity implements providerops.ApplyManagedResourceChangeResponse.
+func (a applyManagedResourceChangeResponse) NewIdentity() providerschema.DynamicValueOut {
+	return resourceIdentityOut(a.proto.NewIdentity)
+}
+
 type readManagedResourceResponse struct {
 	proto *tfplugin6.ReadResource_Response
 	common.SealedImpl
@@ -288,6 +322,11 @@ func (r readManagedResourceResponse) Deferred() providerops.Deferred {
 		return nil
 	}
 	return deferred{proto: r.proto.Deferred}
+}
+
+// NewIdentity implements providerops.ReadManagedResourceResponse.
+func (r readManagedResourceResponse) NewIdentity() providerschema.DynamicValueOut {
+	return resourceIdentityOut(r.proto.NewIdentity)
 }
 
 type importManagedResourceStateResponse struct {
@@ -336,4 +375,9 @@ func (i importedManagedResource) State() providerschema.DynamicValueOut {
 // ProviderInternal implements providerops.ImportedManagedResource.
 func (i importedManagedResource) ProviderInternal() []byte {
 	return i.proto.Private
+}
+
+// Identity implements providerops.ImportedManagedResource.
+func (i importedManagedResource) Identity() providerschema.DynamicValueOut {
+	return resourceIdentityOut(i.proto.Identity)
 }

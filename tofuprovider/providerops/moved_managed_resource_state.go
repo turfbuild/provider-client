@@ -40,7 +40,22 @@ type MoveManagedResourceStateRequest struct {
 	// should be converted to.
 	TargetResourceType string
 
-	// TODO: SourceIdentity and SourceIdentitySchemaVersion
+	// SourceIdentitySchemaVersion is the identity schema version that was
+	// current when the raw identity data in SourceIdentity was created. This is
+	// separate from SourceSchemaVersion, which describes the resource's own
+	// schema.
+	SourceIdentitySchemaVersion int64
+
+	// SourceIdentity is the source object's resource identity as JSON bytes,
+	// when the source provider recorded one.
+	//
+	// As with SourceStateRaw this is left undecoded, since the client is not
+	// expected to have schema information for the source provider. Identity
+	// data is always JSON-encoded over the wire, so this is exposed as raw
+	// bytes rather than via [providerschema.RawState], as
+	// [UpgradeIdentityRequest.PrevIdentityJSON] is. Leave it nil when the
+	// source object carried no identity.
+	SourceIdentity []byte
 }
 
 type MoveManagedResourceStateResponse interface {

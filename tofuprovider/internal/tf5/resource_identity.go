@@ -142,3 +142,29 @@ type resourceIdentityData struct {
 func (r resourceIdentityData) IdentityData() providerschema.DynamicValueOut {
 	return dynamicValue{proto: r.proto.GetIdentityData()}
 }
+
+// makeResourceIdentityData wraps an outgoing identity value in the protocol's
+// ResourceIdentityData envelope, returning nil when the caller supplied no
+// identity. Every identity request field is optional — resource identity is
+// opt-in per resource type — so an absent value is normal, not an error.
+func makeResourceIdentityData(dv providerschema.DynamicValueIn) (*tfplugin5.ResourceIdentityData, error) {
+	if dv == providerschema.NoDynamicValue {
+		return nil, nil
+	}
+	raw, err := makeDynamicValueMsgpack(dv)
+	if err != nil {
+		return nil, err
+	}
+	return &tfplugin5.ResourceIdentityData{IdentityData: raw}, nil
+}
+
+// resourceIdentityOut unwraps an incoming ResourceIdentityData envelope.
+// Both the envelope and the value inside it are guarded: a provider that does
+// not implement identity for a resource type leaves the field unset, and a
+// provider may also send an empty envelope.
+func resourceIdentityOut(proto *tfplugin5.ResourceIdentityData) providerschema.DynamicValueOut {
+	if proto == nil || proto.IdentityData == nil {
+		return nil
+	}
+	return dynamicValue{proto: proto.IdentityData}
+}
