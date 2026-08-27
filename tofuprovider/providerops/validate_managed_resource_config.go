@@ -25,8 +25,9 @@ type ValidateManagedResourceConfigRequest struct {
 	// It matters here and not on the data-source twin because a write-only
 	// attribute is a managed-resource idea: a provider whose caller has not
 	// declared SupportsWriteOnlyAttributes rejects any configuration that sets
-	// one, at validation, before the plan is ever attempted. Protocol 5 has no
-	// equivalent field on this request, so this is honoured for protocol 6 only.
+	// one, at validation, before the plan is ever attempted. Both protocols
+	// carry the field on this request (protocol 5 spells the call
+	// ValidateResourceTypeConfig), so it is honoured on either.
 	ClientCapabilities *ClientCapabilities
 }
 
